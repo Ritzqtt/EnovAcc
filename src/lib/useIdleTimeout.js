@@ -28,6 +28,19 @@ function writeStoredActivity(time) {
   }
 }
 
+export function clearLastActivity() {
+  try {
+    window.localStorage.removeItem(ACTIVITY_KEY);
+  } catch {
+    return;
+  }
+}
+
+export function isIdleExpired(timeoutMs) {
+  const last = readStoredActivity();
+  return !last || Date.now() - last >= timeoutMs;
+}
+
 export default function useIdleTimeout({ enabled, timeoutMs, onTimeout }) {
   const onTimeoutRef = useRef(onTimeout);
 
