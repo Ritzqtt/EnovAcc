@@ -546,7 +546,7 @@ function App() {
   };
 
   const MODULES = {
-    dashboard: <Dashboard month={month} />,
+    dashboard: <Dashboard month={month} onNavigate={handleNavigate} />,
     "chart-of-accounts": (
       <ChartOfAccounts
         month={month}
