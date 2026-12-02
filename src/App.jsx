@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { supabase } from "./lib/supabase";
-import useIdleTimeout from "./lib/useIdleTimeout";
+import useIdleTimeout, {
+  isIdleExpired,
+  clearLastActivity,
+} from "./lib/useIdleTimeout";
 import { useWorkspaceUsers } from "./hooks/useWorkspaceUsers";
 import { useAuditLogs } from "./hooks/useAuditLogs";
 import InitialLoadingScreen from "./components/loading/InitialLoadingScreen";
@@ -27,8 +30,6 @@ import ChangePassword from "./components/settings/ChangePassword";
 
 const BASE_PATH = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
 
-// Same shape as Topnav's month picker and every page's CURRENT_MONTH
-// default ("November 2026"), so the shared state drops straight in.
 const CURRENT_MONTH_LABEL = new Date().toLocaleDateString("en-US", {
   month: "long",
   year: "numeric",
@@ -208,7 +209,9 @@ function UsersRolesPage({ month }) {
 
 function App() {
   const [page, setPage] = useState(() =>
-    hasStoredSession() ? "dashboard" : "landing",
+    hasStoredSession() && !isIdleExpired(IDLE_TIMEOUT_MS)
+      ? "dashboard"
+      : "landing",
   );
   const [loading, setLoading] = useState(true);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -300,6 +303,25 @@ function App() {
           return;
         }
 
+        if (isIdleExpired(IDLE_TIMEOUT_MS)) {
+          await logAuthEvent("Signed out");
+
+          const { error: signOutError } = await supabase.auth.signOut();
+          if (signOutError) await supabase.auth.signOut({ scope: "local" });
+
+          clearLastActivity();
+
+          if (mounted) {
+            setCurrentUser(null);
+            setAuthNotice(
+              `You were signed out after ${IDLE_TIMEOUT_MINUTES} minutes of inactivity.`,
+            );
+            setPage("landing");
+          }
+
+          return;
+        }
+
         const userProfile = await getUserProfile(session.user);
 
         if (mounted) {
@@ -310,6 +332,7 @@ function App() {
         console.error("Session restoration error:", error.message);
 
         await supabase.auth.signOut();
+        clearLastActivity();
 
         if (mounted) {
           setCurrentUser(null);
@@ -483,6 +506,7 @@ function App() {
       return;
     }
 
+    clearLastActivity();
     setCurrentUser(null);
     setPage("landing");
     navigateAuth("landing");
@@ -494,6 +518,7 @@ function App() {
     const { error } = await supabase.auth.signOut();
     if (error) await supabase.auth.signOut({ scope: "local" });
 
+    clearLastActivity();
     setCurrentUser(null);
     setAuthNotice(
       `You were signed out after ${IDLE_TIMEOUT_MINUTES} minutes of inactivity.`,
